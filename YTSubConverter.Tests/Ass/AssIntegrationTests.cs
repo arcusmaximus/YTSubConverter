@@ -23,8 +23,8 @@ namespace YTSubConverter.Tests.Ass
             {
                 yttDoc.Save("actual.ytt");
 
-                string actual = File.ReadAllText("actual.ytt");
-                string expected = File.ReadAllText(expectedYttFilePath);
+                string actual = NormalizeLineEndings(File.ReadAllText("actual.ytt"));
+                string expected = NormalizeLineEndings(File.ReadAllText(expectedYttFilePath));
                 Assert.That(actual, Is.EqualTo(expected));
             }
             finally
@@ -47,8 +47,8 @@ namespace YTSubConverter.Tests.Ass
                 yttDoc = new YttDocument(assDoc);
                 yttDoc.Save("actual.ytt");
 
-                string actual = File.ReadAllText("actual.ytt");
-                string expected = RoundYttTimestamps(File.ReadAllText(inputYttFilePath));
+                string actual = NormalizeLineEndings(File.ReadAllText("actual.ytt"));
+                string expected = NormalizeLineEndings(RoundYttTimestamps(File.ReadAllText(inputYttFilePath)));
                 Assert.That(actual, Is.EqualTo(expected));
             }
             finally
