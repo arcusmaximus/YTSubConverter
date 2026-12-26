@@ -9,6 +9,8 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
 
         public override bool AffectsWholeLine => true;
 
+        public override string WholeLineGroup => "pos";
+
         public override void Handle(AssTagContext context, string arg)
         {
             List<float> coords = ParseFloatList(arg);

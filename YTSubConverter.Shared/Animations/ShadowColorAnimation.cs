@@ -19,12 +19,13 @@ namespace YTSubConverter.Shared.Animations
 
         public override void Apply(AssLine line, AssSection section, float t)
         {
-            section.ShadowColors[ShadowType] = GetColor(t);
+            section.ShadowColors.TryGetValue(ShadowType, out Color current);
+            section.ShadowColors[ShadowType] = Blend(current, t);
         }
 
         public override object Clone()
         {
-            return new ShadowColorAnimation(ShadowType, StartTime, StartColor, EndTime, EndColor, Acceleration);
+            return new ShadowColorAnimation(ShadowType, StartTime, StartColor, EndTime, EndColor, Acceleration) { Channel = Channel };
         }
     }
 }

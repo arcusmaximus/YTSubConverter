@@ -16,12 +16,12 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
             if (context.Style.OutlineIsBox)
             {
                 context.Section.BackColor = !string.IsNullOrEmpty(arg) ? ParseColor(arg, context.Section.BackColor.A) : context.Style.OutlineColor;
-                context.Section.Animations.RemoveAll(a => a is BackColorAnimation);
+                PinAnimations<BackColorAnimation>(context.Section, a => true, (c, a) => PinRgb(c, context.Section.BackColor));
             }
             else
             {
                 context.Section.ShadowColors[ShadowType.Glow] = !string.IsNullOrEmpty(arg) ? ParseColor(arg, context.Section.ShadowColors[ShadowType.Glow].A) : context.Style.OutlineColor;
-                context.Section.Animations.RemoveAll(a => a is ShadowColorAnimation);
+                PinAnimations<ShadowColorAnimation>(context.Section, a => a.ShadowType == ShadowType.Glow, (c, a) => PinRgb(c, context.Section.ShadowColors[ShadowType.Glow]));
             }
         }
     }

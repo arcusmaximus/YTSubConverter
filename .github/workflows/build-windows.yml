@@ -1,0 +1,32 @@
+name: Build Windows
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build
+        run: msbuild YTSubConverter.UI.Win\YTSubConverter.UI.Win.csproj /restore /m /p:Configuration=Release
+
+      - name: Build tests
+        run: msbuild YTSubConverter.Tests\YTSubConverter.Tests.csproj /restore /m /p:Configuration=Release
+
+      - name: Test
+        run: dotnet test YTSubConverter.Tests\bin\Release\YTSubConverter.Tests.dll
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YTSubConverter-windows
+          path: YTSubConverter.UI.Win/bin/Release/

@@ -24,7 +24,7 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
                 context.Section.ShadowColors[shadowType] = ColorUtil.ChangeAlpha(context.Section.ShadowColors[shadowType], alpha);
             }
 
-            context.Section.Animations.RemoveAll(a => a is ColorAnimation);
+            PinAnimations<ColorAnimation>(context.Section, a => true, (c, a) => PinAlpha(c, alpha));
         }
     }
 }

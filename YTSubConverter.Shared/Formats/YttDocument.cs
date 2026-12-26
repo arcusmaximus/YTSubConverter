@@ -13,6 +13,7 @@ namespace YTSubConverter.Shared.Formats
     public class YttDocument : SubtitleDocument
     {
         private const string ZeroWidthSpace = "\x200B";
+        private const string ZeroWidthJoiner = "\x200D";
         private const string PaddingSpace = "\x200B \x200B"; // Surround with zwsp's so we can recognize and remove it during reverse conversion
 
         private static readonly Size ReferenceVideoDimensions = new(1280, 720);
@@ -42,6 +43,35 @@ namespace YTSubConverter.Shared.Formats
         {
             Load(reader);
         }
+
+        /// <summary>
+        /// Experimental, off by default: hide SAMI tags (&lt;b&gt;, &lt;i&gt;, &lt;u&gt;) in ruby parentheses so the
+        /// mobile app shows bold/italic/underline, which it otherwise ignores. See <see cref="AddSamiTags(Line)"/>.
+        /// </summary>
+        public bool SamiTags
+        {
+            get;
+            set;
+        }
+
+        /// <summary>
+        /// Off by default (null): the opacity of the text, in percent, below which a fading line loses its shadows
+        /// and outline (40 is a good value). YouTube has no shadow opacity, so a fading line normally keeps an opaque
+        /// black outline around transparent text, leaving a dark trail. With this set:
+        /// - while the text fades down to the cutoff, the outline's color goes from its own color to the text color;
+        /// - dark offset shadows (soft, hard, bevel) become the automatic #222222 shadow, which follows the text opacity;
+        /// - below the cutoff, all shadows are removed and the text fades out alone, like in libass;
+        /// - a line duplicated for multiple shadow types gets a fraction of the text opacity in each copy,
+        ///   so the copies add up to the requested opacity.
+        /// See <see cref="LetShadowsFollowText"/>.
+        /// </summary>
+        public int? FadeShadowCutoff
+        {
+            get;
+            set;
+        }
+
+        private readonly HashSet<Line> _samiTagLines = [];
 
         private void Load(TextReader reader)
         {
@@ -235,6 +265,7 @@ namespace YTSubConverter.Shared.Formats
 
             Section linePen = GetItemAtIndexSafe(pens, elem.GetIntAttribute("p"));
             line.Sections.AddRange(ReadSections(elem, pens, linePen));
+            RemoveSamiTags(line);
             UndoWorkarounds(line);
             return line;
         }
@@ -331,6 +362,14 @@ namespace YTSubConverter.Shared.Formats
                 LimitColors(i);
                 i += ExpandLineForMultiShadows(i) - 1;
                 i += ExpandLineForDarkText(i) - 1;
+            }
+
+            if (SamiTags)
+            {
+                foreach (Line line in Lines)
+                {
+                    AddSamiTags(line);
+                }
             }
 
             ApplyManualLinePadding();
@@ -453,6 +492,7 @@ namespace YTSubConverter.Shared.Formats
         private void LimitColors(int lineIndex)
         {
             Line line = Lines[lineIndex];
+            int numLayers = Math.Max(1, line.Sections.Max(s => s.ShadowColors.Count));
             foreach (Section section in line.Sections)
             {
                 if ((section.ForeColor.ToArgb() & 0xFFFFFF) == 0xFFFFFF)
@@ -464,8 +504,14 @@ namespace YTSubConverter.Shared.Formats
                 if (section.BackColor.A == 255)
                     section.BackColor = ColorUtil.ChangeAlpha(section.BackColor, 254);
 
+                if (FadeShadowCutoff != null && section.ForeColor.A < FadeShadowCutoff.Value / 100f * 255)
+                    section.ShadowColors.Clear();
+
                 // Remove invisible shadows
                 section.ShadowColors.RemoveAll((t, c) => c.A == 0);
+
+                if (FadeShadowCutoff != null)
+                    LetShadowsFollowText(section, numLayers);
 
                 // YouTube doesn't have a shadow opacity attribute, so explicitly set the opacity to 254 to avoid creating
                 // superfluous <pen>s later on (pens that only differ in shadow opacity). The exception is #222222 which
@@ -485,6 +531,92 @@ namespace YTSubConverter.Shared.Formats
                     section.ShadowColors[shadowType] = ColorUtil.ChangeAlpha(section.ShadowColors[shadowType], 254);
                 }
             }
+        }
+
+        /// <summary>
+        /// Used with <see cref="FadeShadowCutoff"/>. YouTube has no shadow opacity: a shadow with an "ec" color is
+        /// opaque (but its color can change every frame), and a shadow without one is #222222 with the opacity of the text.
+        /// A shadow that should be transparent (fade, \ytkt(Fade) karaoke, \t of alpha: its opacity is closer to that of
+        /// the text than to opaque) is handled like this: the outline (Glow) goes from its own color to the text color
+        /// while the text fades down to the cutoff; dark offset shadows become #222222 and follow the text, colored ones
+        /// stay as they are (in the text color they'd become a light blur around the letters); below the cutoff, all
+        /// shadows are removed and the text fades out alone.
+        /// </summary>
+        private void LetShadowsFollowText(Section section, int numLayers)
+        {
+            Color text = section.ForeColor;
+            int textAlpha = text.A;
+
+            // With N shadow types, the line is drawn N times, each copy with a fraction of the text opacity
+            double copyAlpha = numLayers > 1 && textAlpha < 254 ? 255 * (1 - Math.Pow(1 - textAlpha / 255.0, 1.0 / numLayers)) : textAlpha;
+            double cutoff = FadeShadowCutoff.Value / 100.0 * 255;
+
+            foreach (KeyValuePair<ShadowType, Color> shadowColor in section.ShadowColors.ToList())
+            {
+                ShadowType type = shadowColor.Key;
+                Color color = shadowColor.Value;
+                if (color.A >= 254 || Math.Abs(color.A - textAlpha) >= Math.Abs(color.A - 254))
+                    continue;
+
+                if (textAlpha < cutoff || text.IsEmpty)
+                {
+                    section.ShadowColors.Remove(type);
+                    continue;
+                }
+
+                if (type != ShadowType.Glow)
+                {
+                    if (IsNearAutoEdgeColor(color))
+                        section.ShadowColors[type] = Color.FromArgb(textAlpha, 0x22, 0x22, 0x22);
+
+                    continue;
+                }
+
+                // r = 1 for an opaque outline, 0 at the cutoff: the outline reaches the text color exactly at the cutoff.
+                // The outline is opaque and drawn below the text. If it's darker than the text, it shows through the
+                // still transparent text of each copy and the letters would flash dark for a frame: then r doesn't go
+                // past what the text opacity of each copy allows. If it's lighter (black text with a colored outline),
+                // it's what makes the text visible, so it keeps its own opacity.
+                bool darkerOutline = GetLuminance(color) < GetLuminance(text);
+                double r = ((darkerOutline ? Math.Min(color.A, copyAlpha) : color.A) - cutoff) / (254 - cutoff);
+                r = Math.Max(0, Math.Min(1, r));
+                int Mix(int from, int to) => (int)Math.Round(to + (from - to) * r, MidpointRounding.AwayFromZero);
+                section.ShadowColors[type] = Color.FromArgb(254, Mix(color.R, text.R), Mix(color.G, text.G), Mix(color.B, text.B));
+            }
+        }
+
+        private static double GetLuminance(Color color)
+        {
+            return 0.2126 * color.R + 0.7152 * color.G + 0.0722 * color.B;
+        }
+
+        /// <summary>
+        /// A black or dark gray shadow: replacing it by the automatic one (#222222) doesn't visibly change its color
+        /// </summary>
+        private static bool IsNearAutoEdgeColor(Color color)
+        {
+            return color.R <= 0x44 && color.G <= 0x44 && color.B <= 0x44;
+        }
+
+        /// <summary>
+        /// Used with <see cref="FadeShadowCutoff"/>. The N copies of a line with N shadow types draw the text N times,
+        /// so a text with opacity a shows up as 1 - (1 - a)^N. Give each copy the fraction that adds up to the requested
+        /// opacity. The automatic shadow (#222222 without "ec") follows the text opacity, so it gets the same fraction.
+        /// </summary>
+        private static void SplitTextOpacity(Section section, int numLayers)
+        {
+            int alpha = section.ForeColor.A;
+            if (alpha == 0 || alpha >= 254)
+                return;
+
+            int layerAlpha = Math.Max(1, (int)Math.Round(255 * (1 - Math.Pow(1 - alpha / 255.0, 1.0 / numLayers)), MidpointRounding.AwayFromZero));
+            foreach (KeyValuePair<ShadowType, Color> shadowColor in section.ShadowColors.ToList())
+            {
+                if ((shadowColor.Value.ToArgb() & 0xFFFFFF) == 0x222222 && shadowColor.Value.A == alpha)
+                    section.ShadowColors[shadowColor.Key] = ColorUtil.ChangeAlpha(shadowColor.Value, layerAlpha);
+            }
+
+            section.ForeColor = ColorUtil.ChangeAlpha(section.ForeColor, layerAlpha);
         }
 
         /// <summary>
@@ -520,6 +652,9 @@ namespace YTSubConverter.Shared.Formats
                 {
                     Section section = shadowLine.Sections[sectionIdx];
                     List<ShadowType> sectionLayerShadowTypes = lineLayerShadowTypes[sectionIdx];
+
+                    if (FadeShadowCutoff != null)
+                        SplitTextOpacity(section, maxNumShadows);
 
                     if (layerIdx > 0)
                         section.BackColor = Color.Empty;
@@ -829,9 +964,19 @@ namespace YTSubConverter.Shared.Formats
                 // The server will remove the "p" (pen ID) attribute of the first section unless the line has text that's not part of any section.
                 // We use a zero-width space after the first section to avoid visual impact.
                 int multiSectionWorkaroundIdx = line.Sections[0].RubyPart == RubyPart.None ? 0 : 3;
+
+                // SAMI trick: an empty section at the start makes the browser ignore the SAMI tags in the text
+                bool samiTags = _samiTagLines.Contains(line);
+                if (samiTags)
+                {
+                    writer.WriteStartElement("s");
+                    writer.WriteAttributeString("p", penIds[line.Sections[0]].ToString());
+                    writer.WriteFullEndElement();
+                }
+
                 for (int i = 0; i < line.Sections.Count; i++)
                 {
-                    WriteSection(writer, line.Sections[i], penIds);
+                    WriteSection(writer, line.Sections[i], penIds, samiTags);
                     if (i == multiSectionWorkaroundIdx)
                         writer.WriteValue(ZeroWidthSpace);
                 }
@@ -840,7 +985,7 @@ namespace YTSubConverter.Shared.Formats
             writer.WriteEndElement();
         }
 
-        private void WriteSection(XmlWriter writer, Section section, Dictionary<Section, int> penIds)
+        private void WriteSection(XmlWriter writer, Section section, Dictionary<Section, int> penIds, bool fullEndElement = false)
         {
             writer.WriteStartElement("s");
             writer.WriteAttributeString("p", penIds[section].ToString());
@@ -849,7 +994,135 @@ namespace YTSubConverter.Shared.Formats
                 writer.WriteAttributeString("t", ((int)section.StartOffset.TotalMilliseconds).ToString());
 
             WriteSectionValue(writer, section);
-            writer.WriteEndElement();
+            if (fullEndElement)
+                writer.WriteFullEndElement();
+            else
+                writer.WriteEndElement();
+        }
+
+        // SAMI trick (experimental, off by default), from https://github.com/arcusmaximus/YTSubConverter/issues/101.
+        // The mobile app doesn't show the bold/underline of the pen (b="1"/u="1"), but it does interpret SAMI tags
+        // written in the text (&lt;b&gt;), as it does for uploaded .srt files. In the browser they become tags too and
+        // YouTube adds line breaks around them; an empty <s> at the start of the line makes the browser ignore them.
+        // To keep them from showing up as text in the browser, they go in the parenthesis of a ruby group (hidden on PC):
+        // base = ZWJ, parenthesis = the tags, ruby text empty, parenthesis empty. The mobile app has no ruby and shows
+        // everything in sequence, so it reads the tags. On PC, the bold still comes from the pen.
+        // Risks: the behavior on TV/consoles is unknown (the tags may show up as text), and YouTube may change this
+        // and break subtitles that were already published.
+
+        private static readonly (string Tag, Func<Section, bool> IsSet)[] SamiTagTypes =
+            [
+                ("b", s => s.Bold),
+                ("i", s => s.Italic),
+                ("u", s => s.Underline)
+            ];
+
+        /// <summary>
+        /// Surrounds the sections that have bold/italic/underline in their pen with SAMI tags. An existing ruby group
+        /// (base + 3) counts as one unit.
+        /// </summary>
+        private void AddSamiTags(Line line)
+        {
+            if (line.VerticalTextType == VerticalTextType.Positioned)
+                return;
+
+            if (!line.Sections.Any(s => SamiTagTypes.Any(t => t.IsSet(s))))
+                return;
+
+            List<Section> result = [];
+            List<string> openTags = [];
+
+            void ChangeTags(Section template, List<string> wantedTags)
+            {
+                int keep = 0;
+                while (keep < openTags.Count && wantedTags.Contains(openTags[keep]))
+                {
+                    keep++;
+                }
+
+                StringBuilder tags = new();
+                while (openTags.Count > keep)
+                {
+                    tags.Append($"</{openTags[openTags.Count - 1]}>");
+                    openTags.RemoveAt(openTags.Count - 1);
+                }
+
+                foreach (string tag in wantedTags)
+                {
+                    if (openTags.Contains(tag))
+                        continue;
+
+                    tags.Append($"<{tag}>");
+                    openTags.Add(tag);
+                }
+
+                if (tags.Length > 0)
+                    result.AddRange(CreateSamiGroup(template, tags.ToString()));
+            }
+
+            int i = 0;
+            Section last = line.Sections[0];
+            while (i < line.Sections.Count)
+            {
+                Section section = line.Sections[i];
+                int size = section.RubyPart == RubyPart.Base ? 4 : 1;
+                ChangeTags(section, SamiTagTypes.Where(t => t.IsSet(section)).Select(t => t.Tag).ToList());
+                result.AddRange(line.Sections.Skip(i).Take(size));
+                last = section;
+                i += size;
+            }
+            ChangeTags(last, []);
+
+            line.Sections.Clear();
+            line.Sections.AddRange(result);
+            _samiTagLines.Add(line);
+        }
+
+        /// <summary>
+        /// Ruby group (4 sections) that carries the tags in its parenthesis. The format is always the same (invisible)
+        /// so the groups of the whole file only need 3 pens; only the karaoke timing comes from the neighboring section.
+        /// </summary>
+        private static IEnumerable<Section> CreateSamiGroup(Section template, string tags)
+        {
+            Section Create(string text, RubyPart rubyPart)
+            {
+                return new Section(text)
+                       {
+                           ForeColor = Color.FromArgb(0, 0, 0, 0),
+                           BackColor = Color.Empty,
+                           RubyPart = rubyPart,
+                           StartOffset = template.StartOffset
+                       };
+            }
+
+            yield return Create(ZeroWidthJoiner, RubyPart.Base);
+            yield return Create(tags, RubyPart.Parenthesis);
+            yield return Create("", RubyPart.TextBefore);
+            yield return Create("", RubyPart.Parenthesis);
+        }
+
+        /// <summary>
+        /// Removes the groups of the SAMI trick when reading (the bold/underline is still in the pen)
+        /// </summary>
+        private static void RemoveSamiTags(Line line)
+        {
+            List<Section> sections = line.Sections;
+            bool found = false;
+            for (int i = 0; i + 3 < sections.Count; i++)
+            {
+                if (sections[i].RubyPart == RubyPart.Base && sections[i].Text == ZeroWidthJoiner &&
+                    sections[i + 1].RubyPart == RubyPart.Parenthesis && Regex.IsMatch(sections[i + 1].Text, @"^(?:</?[biu]>)+$") &&
+                    sections[i + 2].Text == "" &&
+                    sections[i + 3].RubyPart == RubyPart.Parenthesis && sections[i + 3].Text == "")
+                {
+                    sections.RemoveRange(i, 4);
+                    found = true;
+                    i--;
+                }
+            }
+
+            if (found && sections.Count > 1 && sections[0].Text == "")
+                sections.RemoveAt(0);
         }
 
         private void WriteSectionValue(XmlWriter writer, Section section)
@@ -907,7 +1180,7 @@ namespace YTSubConverter.Shared.Formats
             return realScale;
         }
 
-        private static int GetYouTubeFontScale(float realScale)
+        internal static int GetYouTubeFontScale(float realScale)
         {
             float yttScale = Math.Max(1 + (realScale - 1) * 4, 0);
             return (int)Math.Round(yttScale * 100);
@@ -1077,7 +1350,7 @@ namespace YTSubConverter.Shared.Formats
                    };
         }
 
-        private static int GetFontStyleId(string font)
+        internal static int GetFontStyleId(string font)
         {
             switch (font?.ToLower())
             {

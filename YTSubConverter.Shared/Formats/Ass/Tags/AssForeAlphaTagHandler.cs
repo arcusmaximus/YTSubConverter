@@ -13,7 +13,7 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
         {
             int alpha = !string.IsNullOrEmpty(arg) ? 255 - (ParseHex(arg) & 255) : context.Style.PrimaryColor.A;
             context.Section.ForeColor = ColorUtil.ChangeAlpha(context.Section.ForeColor, alpha);
-            context.Section.Animations.RemoveAll(a => a is ForeColorAnimation);
+            PinAnimations<ForeColorAnimation>(context.Section, a => true, (c, a) => PinAlpha(c, alpha));
         }
     }
 }

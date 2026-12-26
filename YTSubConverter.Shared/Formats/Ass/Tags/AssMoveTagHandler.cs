@@ -11,6 +11,8 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
 
         public override bool AffectsWholeLine => true;
 
+        public override string WholeLineGroup => "pos";
+
         public override void Handle(AssTagContext context, string arg)
         {
             List<float> args = ParseFloatList(arg);
@@ -23,7 +25,8 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
 
             DateTime startTime = line.Start;
             DateTime endTime = line.End;
-            if (args.Count >= 6)
+            // As in libass/VSFilter, \move(x1,y1,x2,y2,0,0) (both times zero or negative) moves during the whole line
+            if (args.Count >= 6 && !(args[4] <= 0 && args[5] <= 0))
             {
                 startTime = line.Start.AddMilliseconds(args[4]);
                 endTime = line.Start.AddMilliseconds(args[5]);

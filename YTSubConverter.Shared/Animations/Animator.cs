@@ -23,20 +23,42 @@ namespace YTSubConverter.Shared.Animations
             if (animClusters.Count == 0 || animClusters.Keys[0].Start > lastLine.Start)
                 yield return lastLine;
 
+            // When a cluster ends exactly where the next one starts (e.g. a \move that ends at the moment the
+            // \fad out begins), there's no room for the "still" line that applies the final state (t = 1) of the
+            // previous cluster. Since the last frame of a cluster never reaches t = 1, the next cluster would
+            // inherit the state from one frame before the end and the \move would never reach its destination.
+            // Instead, start the next cluster from the final state of the previous one, as if the still line
+            // existed with zero duration.
+            List<AnimationWithSectionIndex> unsettledAnims = null;
             for (int i = 0; i < animClusters.Count; i++)
             {
                 TimeRange clusterRange = animClusters.Keys[i];
                 List<AnimationWithSectionIndex> clusterAnims = animClusters.Values[i];
-                foreach (AssLine frameLine in CreateFrameLines(document, lastLine, clusterRange, clusterAnims))
+                AssLine baseLine = unsettledAnims != null
+                    ? CreatePostAnimationClusterLine(originalLine, lastLine, lastLine.Start, lastLine.End, unsettledAnims)
+                    : lastLine;
+
+                bool producedFrames = false;
+                foreach (AssLine frameLine in CreateFrameLines(document, baseLine, clusterRange, clusterAnims))
                 {
                     lastLine.End = frameLine.Start;
                     yield return lastLine = frameLine;
+                    producedFrames = true;
                 }
+                if (producedFrames)
+                    unsettledAnims = null;
 
                 DateTime interAnimStart = clusterRange.End;
                 DateTime interAnimEnd = i < animClusters.Count - 1 ? animClusters.Keys[i + 1].Start : originalLine.End;
                 if (interAnimEnd > interAnimStart)
+                {
                     yield return lastLine = CreatePostAnimationClusterLine(originalLine, lastLine, interAnimStart, interAnimEnd, clusterAnims);
+                    unsettledAnims = null;
+                }
+                else if (producedFrames)
+                {
+                    unsettledAnims = clusterAnims;
+                }
             }
 
             lastLine.End = originalLine.End;

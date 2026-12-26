@@ -64,6 +64,8 @@
             this._dlgOpenImage = new System.Windows.Forms.OpenFileDialog();
             this._toolTip = new System.Windows.Forms.ToolTip(this.components);
             this._chkAutoConvert = new System.Windows.Forms.CheckBox();
+            this._chkSamiTags = new System.Windows.Forms.CheckBox();
+            this._chkFadeShadow = new System.Windows.Forms.CheckBox();
             this._subtitleRenameWatcher = new System.IO.FileSystemWatcher();
             this._subtitleModifyWatcher = new System.IO.FileSystemWatcher();
             ((System.ComponentModel.ISupportInitialize)(this._spltStyleOptions)).BeginInit();
@@ -409,6 +411,28 @@
             this._chkStyleOptions.UseVisualStyleBackColor = true;
             this._chkStyleOptions.CheckedChanged += new System.EventHandler(this._chkStyleOptions_CheckedChanged);
             // 
+            // _chkSamiTags
+            // 
+            this._chkSamiTags.AutoSize = true;
+            this._chkSamiTags.Location = new System.Drawing.Point(130, 36);
+            this._chkSamiTags.Name = "_chkSamiTags";
+            this._chkSamiTags.Size = new System.Drawing.Size(250, 16);
+            this._chkSamiTags.TabIndex = 9;
+            this._chkSamiTags.Text = "Bold/italic/underline on phones (SAMI, experimental)";
+            this._chkSamiTags.UseVisualStyleBackColor = true;
+            // 
+            // _chkFadeShadow
+            // 
+            this._chkFadeShadow.AutoSize = true;
+            this._chkFadeShadow.Checked = true;
+            this._chkFadeShadow.CheckState = System.Windows.Forms.CheckState.Checked;
+            this._chkFadeShadow.Location = new System.Drawing.Point(480, 36);
+            this._chkFadeShadow.Name = "_chkFadeShadow";
+            this._chkFadeShadow.Size = new System.Drawing.Size(180, 16);
+            this._chkFadeShadow.TabIndex = 10;
+            this._chkFadeShadow.Text = "No shadow trail on fades (40%)";
+            this._chkFadeShadow.UseVisualStyleBackColor = true;
+            // 
             // _chkAutoConvert
             // 
             this._chkAutoConvert.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
@@ -442,6 +466,8 @@
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 12F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(729, 449);
+            this.Controls.Add(this._chkFadeShadow);
+            this.Controls.Add(this._chkSamiTags);
             this.Controls.Add(this._chkAutoConvert);
             this.Controls.Add(this._btnConvert);
             this.Controls.Add(this._chkStyleOptions);
@@ -510,6 +536,8 @@
         private System.Windows.Forms.ToolTip _toolTip;
         private System.Windows.Forms.Button _btnBackgroundImage;
         private System.Windows.Forms.CheckBox _chkAutoConvert;
+        private System.Windows.Forms.CheckBox _chkSamiTags;
+        private System.Windows.Forms.CheckBox _chkFadeShadow;
         private System.IO.FileSystemWatcher _subtitleRenameWatcher;
         private System.IO.FileSystemWatcher _subtitleModifyWatcher;
     }

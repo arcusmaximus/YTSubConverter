@@ -6,6 +6,18 @@ using YTSubConverter.Shared.Animations;
 
 namespace YTSubConverter.Shared.Formats.Ass
 {
+    public enum AssKaraokeTag
+    {
+        /// <summary>\k: the syllable changes color at once</summary>
+        Normal,
+
+        /// <summary>\kf or \K: the syllable fills up during its duration</summary>
+        Fill,
+
+        /// <summary>\ko: like \k, but the syllable has no outline before it's sung</summary>
+        Outline
+    }
+
     public class AssSection : Section
     {
         public AssSection()
@@ -58,6 +70,15 @@ namespace YTSubConverter.Shared.Formats.Ass
             set;
         }
 
+        /// <summary>
+        /// Which karaoke tag (\k, \kf/\K or \ko) gave this section its duration
+        /// </summary>
+        public AssKaraokeTag KaraokeTag
+        {
+            get;
+            set;
+        }
+
         public List<Animation> Animations { get; } = [];
 
         public override object Clone()
@@ -77,6 +98,7 @@ namespace YTSubConverter.Shared.Formats.Ass
             CurrentWordOutlineColor = assSection.CurrentWordOutlineColor;
             CurrentWordShadowColor = assSection.CurrentWordShadowColor;
             Duration = assSection.Duration;
+            KaraokeTag = assSection.KaraokeTag;
             Animations.Clear();
             Animations.AddRange(assSection.Animations.Select(a => (Animation)a.Clone()));
         }
