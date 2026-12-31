@@ -172,6 +172,7 @@ namespace YTSubConverter.Shared.Formats.Ass
         {
             Dictionary<string, AssDocumentSection> sections = new Dictionary<string, AssDocumentSection>();
             AssDocumentSection currentSection = null;
+            bool inAttachments = false;
             string line;
 
             while ((line = reader.ReadLine()) != null)
@@ -179,16 +180,25 @@ namespace YTSubConverter.Shared.Formats.Ass
                 if (string.IsNullOrWhiteSpace(line) || line.StartsWith(";"))
                     continue;
 
+                // Encoded fonts and images can contain lines that look like a section header, so check for them first
+                if (inAttachments && line.All(c => c >= '!' && c <= '`'))
+                    continue;
+
                 if (line.StartsWith("[") && line.EndsWith("]"))
                 {
+                    string sectionName = line.Substring(1, line.Length - 2);
+                    inAttachments = sectionName is "Fonts" or "Graphics";
                     currentSection = new AssDocumentSection();
-                    sections.Add(line.Substring(1, line.Length - 2), currentSection);
+                    sections.Add(sectionName, currentSection);
                     continue;
                 }
 
-                Match match = Regex.Match(line, @"^([\w ]+):\s*(.+)$");
+                Match match = Regex.Match(line, @"^([\w ]+):\s*(.*)$");
                 if (!match.Success)
                     throw new InvalidDataException($"Unrecognized line in .ass: {line}");
+
+                if (match.Groups[2].Length == 0)
+                    continue;
 
                 if (currentSection == null)
                     throw new InvalidDataException($"Line {line} is not inside a section");
