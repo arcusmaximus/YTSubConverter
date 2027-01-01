@@ -31,12 +31,13 @@ namespace YTSubConverter.Shared.Formats.Ass
         public readonly Color GetColor(string field)
         {
             string value = GetString(field);
-            if (value.Length != 10 || !value.StartsWith("&H"))
+
+            // Leading zeros are optional, e.g. FFmpeg writes &Hffffff and &H0
+            Match match = Regex.Match(value, "^&[Hh]([0-9A-Fa-f]{1,8})&?$");
+            if (!match.Success)
                 throw new FormatException(string.Format(Resources.IsNotAValidColor, value));
 
-            if (!uint.TryParse(value.Substring(2), NumberStyles.AllowHexSpecifier, null, out uint abgr))
-                throw new FormatException(string.Format(Resources.IsNotAValidColor, value));
-
+            uint abgr = uint.Parse(match.Groups[1].Value, NumberStyles.AllowHexSpecifier);
             byte a = (byte)(255 - (abgr >> 24));
             byte r = (byte)abgr;
             byte g = (byte)(abgr >> 8);
