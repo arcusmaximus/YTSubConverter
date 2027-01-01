@@ -49,11 +49,69 @@ namespace YTSubConverter.Shared.Formats
 
         public static SubtitleDocument Load(string filePath)
         {
-            Func<string, SubtitleDocument> loader = GetLoader(Path.GetExtension(filePath));
+            filePath = PathUtil.ToSafePath(filePath);
+
+            // Files downloaded from the internet often have no extension or the wrong one, so the content decides
+            string extension = DetectFormat(filePath) ?? Path.GetExtension(filePath);
+            Func<string, SubtitleDocument> loader = GetLoader(extension);
             if (loader == null)
                 throw new NotSupportedException();
 
-            return loader(PathUtil.ToSafePath(filePath));
+            return loader(filePath);
+        }
+
+        /// <summary>
+        /// Detects the format of a subtitle file by its content. Returns the extension of the format,
+        /// or null if it's not recognized.
+        /// </summary>
+        public static string DetectFormat(string filePath)
+        {
+            string text;
+            try
+            {
+                using StreamReader reader = new(filePath, Encoding.UTF8, true);
+                char[] buffer = new char[64 * 1024];
+                int length = reader.ReadBlock(buffer, 0, buffer.Length);
+                text = new string(buffer, 0, length).TrimStart('\uFEFF');
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+
+            return DetectFormatFromText(text);
+        }
+
+        public static string DetectFormatFromText(string text)
+        {
+            if (Json3Document.LooksLikeJson3(text))
+                return ".json3";
+
+            // srv3/ytt: XML whose root is <timedtext> (there may be a declaration, comments or whitespace before it)
+            if (Regex.IsMatch(text, @"^\s*(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*)*<timedtext[\s>]"))
+                return ".ytt";
+
+            // TTML/DFXP: XML whose root is <tt> (with or without prefix)
+            if (Regex.IsMatch(text, @"^\s*(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*)*<([\w-]+:)?tt[\s>]"))
+                return ".ttml";
+
+            // WebVTT: starts with "WEBVTT" (checked before .srt, which has similar timestamps)
+            if (VttDocument.LooksLikeVtt(text))
+                return ".vtt";
+
+            if (Regex.IsMatch(text, @"^\s*\[(Script Info|V4\+? Styles|Events)\]\s*$", RegexOptions.IgnoreCase | RegexOptions.Multiline) &&
+                Regex.IsMatch(text, @"^\s*(Dialogue|Comment|Style)\s*:", RegexOptions.IgnoreCase | RegexOptions.Multiline))
+            {
+                return ".ass";
+            }
+
+            if (Regex.IsMatch(text, @"^\s*\d+:\d{1,2}:\d{1,2}[.,]\d+\s*-->\s*\d+:\d{1,2}:\d{1,2}[.,]\d+", RegexOptions.Multiline))
+                return ".srt";
+
+            if (Regex.IsMatch(text, @"^\s*\d+:\d{1,2}:\d{1,2}[.,]\d+,\d+:\d{1,2}:\d{1,2}[.,]\d+\s*$", RegexOptions.Multiline))
+                return ".sbv";
+
+            return null;
         }
 
         public static SubtitleDocument Convert(SubtitleDocument doc, string newExtension, bool visual, ITextMeasurer textMeasurer = null)
@@ -77,6 +135,10 @@ namespace YTSubConverter.Shared.Formats
                 case ".ttml":
                 case ".dfxp":
                     return new TtmlDocument(doc);
+
+                case ".vtt":
+                case ".webvtt":
+                    return new VttDocument(doc);
 
                 default:
                     throw new NotSupportedException("Destination format not supported");
@@ -104,6 +166,14 @@ namespace YTSubConverter.Shared.Formats
                 case ".ttml":
                 case ".dfxp":
                     return filePath => new TtmlDocument(filePath);
+
+                case ".json3":
+                case ".json":
+                    return filePath => new Json3Document(filePath);
+
+                case ".vtt":
+                case ".webvtt":
+                    return filePath => new VttDocument(filePath);
 
                 default:
                     return null;

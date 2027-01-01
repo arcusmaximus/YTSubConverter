@@ -12,6 +12,7 @@
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <Deterministic>true</Deterministic>
+    <LangVersion>8.0</LangVersion>
     <NuGetPackageImportStamp>
     </NuGetPackageImportStamp>
   </PropertyGroup>
@@ -45,6 +46,10 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Ass\AssIntegrationTests.cs" />
+    <Compile Include="Ass\AssTagFixTests.cs" />
+    <Compile Include="Ass\ColorChannelTests.cs" />
+    <Compile Include="YttSamiTagsTests.cs" />
+    <Compile Include="NewFormatTests.cs" />
     <Compile Include="IntegrationTestsBase.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Ttml\TtmlColorTests.cs" />

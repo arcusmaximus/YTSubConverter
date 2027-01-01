@@ -193,7 +193,7 @@
     <value>Tùy chọn kiểu dáng</value>
   </data>
   <data name="SubtitleFileFilter" xml:space="preserve">
-    <value>Advanced SubStation Alpha|*.ass|Phụ đề YouTube|*.sbv;*.srv3;*.ytt|Timed Text Markup Language|*.ttml;*.xml;*.dfxp</value>
+    <value>Advanced SubStation Alpha|*.ass|Phụ đề YouTube|*.sbv;*.srv3;*.ytt;*.json3|Timed Text Markup Language|*.ttml;*.xml;*.dfxp|WebVTT|*.vtt</value>
   </data>
   <data name="SuccessfullyCreated0" xml:space="preserve">
     <value>Đã tạo thành công {0}</value>

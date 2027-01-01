@@ -23,7 +23,7 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
                 if (shadowColor.Key != ShadowType.Glow || !context.Style.HasOutline || context.Style.HasOutlineBox)
                     context.Section.ShadowColors[shadowColor.Key] = ColorUtil.ChangeAlpha(shadowColor.Value, alpha);
             }
-            context.Section.Animations.RemoveAll(a => a is ShadowColorAnimation);
+            PinAnimations<ShadowColorAnimation>(context.Section, a => IsShadowOf4c(context, a.ShadowType), (c, a) => PinAlpha(c, alpha));
         }
     }
 }

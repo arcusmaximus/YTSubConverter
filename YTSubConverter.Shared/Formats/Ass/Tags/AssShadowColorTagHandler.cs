@@ -22,7 +22,11 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
                     context.Section.ShadowColors[shadowColor.Key] = !string.IsNullOrEmpty(arg) ? ParseColor(arg, shadowColor.Value.A) : context.Style.ShadowColor;
             }
 
-            context.Section.Animations.RemoveAll(a => a is ShadowColorAnimation);
+            PinAnimations<ShadowColorAnimation>(
+                context.Section,
+                a => IsShadowOf4c(context, a.ShadowType) && context.Section.ShadowColors.ContainsKey(a.ShadowType),
+                (c, a) => PinRgb(c, context.Section.ShadowColors[a.ShadowType])
+            );
         }
     }
 }

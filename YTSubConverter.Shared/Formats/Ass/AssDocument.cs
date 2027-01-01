@@ -141,6 +141,9 @@ namespace YTSubConverter.Shared.Formats.Ass
             RegisterTagHandler(new AssHorizontalTextDirectionTag());
             RegisterTagHandler(new AssItalicTagHandler());
             RegisterTagHandler(new AssKaraokeTagHandler());
+            RegisterTagHandler(new AssKaraokeTagHandler("kf", AssKaraokeTag.Fill));
+            RegisterTagHandler(new AssKaraokeTagHandler("K", AssKaraokeTag.Fill));
+            RegisterTagHandler(new AssKaraokeTagHandler("ko", AssKaraokeTag.Outline));
             RegisterTagHandler(new AssKaraokeTypeTagHandler());
             RegisterTagHandler(new AssMoveTagHandler());
             RegisterTagHandler(new AssOutlineAlphaTagHandler());
@@ -273,7 +276,7 @@ namespace YTSubConverter.Shared.Formats.Ass
             {
                 int end = tagGroupMatch.Index;
 
-                if (end > start || (context.Section.Duration > TimeSpan.Zero && Regex.IsMatch(tagGroupMatch.Groups[1].Value, @"\\k\s*\d+")))
+                if (end > start || (context.Section.Duration > TimeSpan.Zero && Regex.IsMatch(tagGroupMatch.Groups[1].Value, @"\\(?:k[fo]?|K)\s*\d+")))
                 {
                     if (end == start)
                         context.Section.Text = "\x200B";
@@ -287,12 +290,12 @@ namespace YTSubConverter.Shared.Formats.Ass
                     context.Section.Duration = TimeSpan.Zero;
                 }
 
-                foreach (Match tagMatch in Regex.Matches(tagGroupMatch.Groups[1].Value, @"\\(?<tag>fn|r|\d?[a-z]+)\s*(?<arg>\([^\(\)]*(?:\)|$)|[^\\\(\)]*)"))
+                foreach (Match tagMatch in Regex.Matches(tagGroupMatch.Groups[1].Value, @"\\(?<tag>fn|r|K|\d?[a-z]+)\s*(?<arg>\([^\(\)]*(?:\)|$)|[^\\\(\)]*)"))
                 {
                     if (!_tagHandlers.TryGetValue(tagMatch.Groups["tag"].Value, out AssTagHandlerBase handler))
                         continue;
 
-                    if (handler.AffectsWholeLine && !handledWholeLineTags.Add(tagMatch.Groups["tag"].Value))
+                    if (handler.AffectsWholeLine && !handledWholeLineTags.Add(handler.WholeLineGroup))
                         continue;
 
                     handler.Handle(context, tagMatch.Groups["arg"].Value.Trim());
@@ -515,10 +518,32 @@ namespace YTSubConverter.Shared.Formats.Ass
                 section.Animations.RemoveAll(a => a is SecondaryColorAnimation);
             }
 
+            // \kf/\K: the syllable that's being sung fills up during its duration. .ytt can't fill from left to right,
+            // so the syllable goes from the secondary color to the primary color instead.
+            int prevNumActiveSections = stepIdx > 0 ? activeSectionsPerStep.Values[stepIdx - 1] : 0;
+            for (int i = prevNumActiveSections; i < numActiveSections; i++)
+            {
+                AssSection section = (AssSection)stepLine.Sections[i];
+                AssSection originalSection = (AssSection)originalLine.Sections[i];
+                if (originalSection.KaraokeTag != AssKaraokeTag.Fill || originalSection.Duration <= TimeSpan.Zero || section.ForeColor == section.SecondaryColor)
+                    continue;
+
+                DateTime fillEnd = TimeUtil.RoundTimeToFrameCenter(startTime + originalSection.Duration);
+                if (fillEnd > endTime)
+                    fillEnd = endTime;
+
+                if (fillEnd > startTime)
+                    section.Animations.Add(new ForeColorAnimation(startTime, section.SecondaryColor, fillEnd, section.ForeColor, 1));
+            }
+
             foreach (AssSection section in stepLine.Sections.Skip(numActiveSections))
             {
                 section.Duration = TimeSpan.Zero;
                 section.StartOffset = TimeSpan.Zero;
+
+                // \ko: the syllable has no outline before it's sung
+                if (section.KaraokeTag == AssKaraokeTag.Outline)
+                    section.ShadowColors.Remove(ShadowType.Glow);
 
                 section.ForeColor = section.SecondaryColor;
 
@@ -526,7 +551,7 @@ namespace YTSubConverter.Shared.Formats.Ass
                 foreach (SecondaryColorAnimation anim in section.Animations.OfType<SecondaryColorAnimation>().ToList())
                 {
                     section.Animations.Remove(anim);
-                    section.Animations.Add(new ForeColorAnimation(anim.StartTime, anim.StartColor, anim.EndTime, anim.EndColor, anim.Acceleration));
+                    section.Animations.Add(new ForeColorAnimation(anim.StartTime, anim.StartColor, anim.EndTime, anim.EndColor, anim.Acceleration) { Channel = anim.Channel });
                 }
 
                 if (section.ForeColor.A == 0 && !section.Animations.OfType<ForeColorAnimation>().Any())

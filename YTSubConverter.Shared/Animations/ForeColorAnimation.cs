@@ -13,12 +13,12 @@ namespace YTSubConverter.Shared.Animations
 
         public override void Apply(AssLine line, AssSection section, float t)
         {
-            section.ForeColor = GetColor(t);
+            section.ForeColor = Blend(section.ForeColor, t);
         }
 
         public override object Clone()
         {
-            return new ForeColorAnimation(StartTime, StartColor, EndTime, EndColor, Acceleration);
+            return new ForeColorAnimation(StartTime, StartColor, EndTime, EndColor, Acceleration) { Channel = Channel };
         }
     }
 }

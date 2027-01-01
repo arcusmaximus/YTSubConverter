@@ -10,16 +10,22 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
 
         public override bool AffectsWholeLine => true;
 
+        public override string WholeLineGroup => "fad";
+
         public override void Handle(AssTagContext context, string arg)
         {
             List<float> times = ParseFloatList(arg);
             if (times == null || times.Count != 2)
                 return;
 
-            AssLine line = context.Line;
+            Apply(context.Line, times[0], times[1]);
+        }
+
+        internal static void Apply(AssLine line, float fadeInDuration, float fadeOutDuration)
+        {
             DateTime fadeInStartTime = line.Start;
-            DateTime fadeInEndTime = line.Start.AddMilliseconds(times[0]);
-            DateTime fadeOutStartTime = line.End.AddMilliseconds(-times[1]);
+            DateTime fadeInEndTime = line.Start.AddMilliseconds(fadeInDuration);
+            DateTime fadeOutStartTime = line.End.AddMilliseconds(-fadeOutDuration);
             DateTime fadeOutEndTime = line.End;
 
             if (fadeInEndTime > fadeInStartTime)

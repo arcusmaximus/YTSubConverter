@@ -110,13 +110,13 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
 
         private static void HandleTransformForeColorTag(AssTagContext context, DateTime startTime, DateTime endTime, float accel, string arg)
         {
-            ForeColorAnimation anim = FetchColorAnimation(context, startTime, endTime, s => s.ForeColor, (s, e, c) => new ForeColorAnimation(s, c, e, c, accel));
+            ForeColorAnimation anim = FetchColorAnimation(context, startTime, endTime, s => s.ForeColor, (s, e, c) => new ForeColorAnimation(s, c, e, c, accel), ColorChannel.Rgb);
             anim.EndColor = ParseColor(arg, anim.EndColor.A);
         }
 
         private static void HandleTransformSecondaryColorTag(AssTagContext context, DateTime startTime, DateTime endTime, float accel, string arg)
         {
-            SecondaryColorAnimation anim = FetchColorAnimation(context, startTime, endTime, s => s.SecondaryColor, (s, e, c) => new SecondaryColorAnimation(s, c, e, c, accel));
+            SecondaryColorAnimation anim = FetchColorAnimation(context, startTime, endTime, s => s.SecondaryColor, (s, e, c) => new SecondaryColorAnimation(s, c, e, c, accel), ColorChannel.Rgb);
             anim.EndColor = ParseColor(arg, anim.EndColor.A);
         }
 
@@ -127,7 +127,7 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
 
             if (context.Style.OutlineIsBox)
             {
-                BackColorAnimation anim = FetchColorAnimation(context, startTime, endTime, s => s.BackColor, (s, e, c) => new BackColorAnimation(s, c, e, c, accel));
+                BackColorAnimation anim = FetchColorAnimation(context, startTime, endTime, s => s.BackColor, (s, e, c) => new BackColorAnimation(s, c, e, c, accel), ColorChannel.Rgb);
                 anim.EndColor = ParseColor(arg, anim.EndColor.A);
             }
             else
@@ -153,7 +153,8 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
                 endTime,
                 a => a.ShadowType == shadowType,
                 s => s.ShadowColors[shadowType],
-                (s, e, c) => new ShadowColorAnimation(shadowType, s, c, e, c, accel)
+                (s, e, c) => new ShadowColorAnimation(shadowType, s, c, e, c, accel),
+                ColorChannel.Rgb
             );
             anim.EndColor = ParseColor(arg, anim.EndColor.A);
         }
@@ -168,13 +169,13 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
 
         private static void HandleTransformForeAlphaTag(AssTagContext context, DateTime startTime, DateTime endTime, float accel, string arg)
         {
-            ForeColorAnimation anim = FetchColorAnimation(context, startTime, endTime, s => s.ForeColor, (s, e, c) => new ForeColorAnimation(s, c, e, c, accel));
+            ForeColorAnimation anim = FetchColorAnimation(context, startTime, endTime, s => s.ForeColor, (s, e, c) => new ForeColorAnimation(s, c, e, c, accel), ColorChannel.Alpha);
             anim.EndColor = ColorUtil.ChangeAlpha(anim.EndColor, 255 - (ParseHex(arg) & 255));
         }
 
         private static void HandleTransformSecondaryAlphaTag(AssTagContext context, DateTime startTime, DateTime endTime, float accel, string arg)
         {
-            SecondaryColorAnimation anim = FetchColorAnimation(context, startTime, endTime, s => s.SecondaryColor, (s, e, c) => new SecondaryColorAnimation(s, c, e, c, accel));
+            SecondaryColorAnimation anim = FetchColorAnimation(context, startTime, endTime, s => s.SecondaryColor, (s, e, c) => new SecondaryColorAnimation(s, c, e, c, accel), ColorChannel.Alpha);
             anim.EndColor = ColorUtil.ChangeAlpha(anim.EndColor, 255 - (ParseHex(arg) & 255));
         }
 
@@ -185,7 +186,7 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
 
             if (context.Style.OutlineIsBox)
             {
-                BackColorAnimation anim = FetchColorAnimation(context, startTime, endTime, s => s.BackColor, (s, e, c) => new BackColorAnimation(s, c, e, c, accel));
+                BackColorAnimation anim = FetchColorAnimation(context, startTime, endTime, s => s.BackColor, (s, e, c) => new BackColorAnimation(s, c, e, c, accel), ColorChannel.Alpha);
                 anim.EndColor = ColorUtil.ChangeAlpha(anim.EndColor, 255 - (ParseHex(arg) & 255));
             }
             else
@@ -211,7 +212,8 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
                 endTime,
                 a => a.ShadowType == shadowType,
                 s => s.ShadowColors[shadowType],
-                (s, e, c) => new ShadowColorAnimation(shadowType, s, c, e, c, accel)
+                (s, e, c) => new ShadowColorAnimation(shadowType, s, c, e, c, accel),
+                ColorChannel.Alpha
             );
             anim.EndColor = ColorUtil.ChangeAlpha(anim.EndColor, 255 - (ParseHex(arg) & 255));
         }
@@ -235,11 +237,12 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
             DateTime startTime,
             DateTime endTime,
             Func<AssSection, Color> getSectionColor,
-            Func<DateTime, DateTime, Color, T> createAnim
+            Func<DateTime, DateTime, Color, T> createAnim,
+            ColorChannel channel
         )
             where T : ColorAnimation
         {
-            return FetchColorAnimation(context, startTime, endTime, null, getSectionColor, createAnim);
+            return FetchColorAnimation(context, startTime, endTime, null, getSectionColor, createAnim, channel);
         }
 
         private static T FetchColorAnimation<T>(
@@ -248,26 +251,29 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
             DateTime endTime,
             Func<T, bool> predicate,
             Func<AssSection, Color> getSectionColor,
-            Func<DateTime, DateTime, Color, T> createAnim
+            Func<DateTime, DateTime, Color, T> createAnim,
+            ColorChannel channel
         )
             where T : ColorAnimation
         {
-            context.Section.Animations.RemoveAll(a => a is T && a.StartTime > startTime);
+            // Like in libass, color and alpha are separate animations: a \t(\alpha) doesn't remove a \t(\c).
+            context.Section.Animations.RemoveAll(a => a is T t && t.Channel == channel && a.StartTime > startTime);
 
             AssSection section = context.Section;
-            IEnumerable<T> existingAnims = section.Animations.OfType<T>().Where(a => a.StartTime == startTime && a.EndTime == endTime);
+            IEnumerable<T> existingAnims = section.Animations.OfType<T>().Where(a => a.Channel == channel && a.StartTime == startTime && a.EndTime == endTime);
             if (predicate != null)
                 existingAnims = existingAnims.Where(predicate);
 
             T anim = existingAnims.FirstOrDefault();
             if (anim == null)
             {
-                IEnumerable<T> prevAnims = section.Animations.OfType<T>();
+                IEnumerable<T> prevAnims = section.Animations.OfType<T>().Where(a => a.Channel == channel);
                 if (predicate != null)
                     prevAnims = prevAnims.Where(predicate);
 
                 T prevAnim = prevAnims.LastOrDefault();
                 anim = createAnim(startTime, endTime, prevAnim?.EndColor ?? getSectionColor(section));
+                anim.Channel = channel;
                 section.Animations.Add(anim);
             }
 

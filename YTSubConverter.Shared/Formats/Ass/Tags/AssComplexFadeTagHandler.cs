@@ -10,9 +10,19 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
 
         public override bool AffectsWholeLine => true;
 
+        public override string WholeLineGroup => "fad";
+
         public override void Handle(AssTagContext context, string arg)
         {
             List<float> args = ParseFloatList(arg);
+
+            // \fade(in,out) with two values is a synonym of \fad in libass/VSFilter (Aegisub shows the fade)
+            if (args != null && args.Count == 2)
+            {
+                AssSimpleFadeTagHandler.Apply(context.Line, args[0], args[1]);
+                return;
+            }
+
             if (args == null || args.Count != 7)
                 return;
 

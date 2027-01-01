@@ -126,6 +126,65 @@ namespace YTSubConverter.Shared.Formats.Ttml
             {
                 ReadBody(bodyElem, nsmgr);
                 Lines.AddRange(ConvertTtmlToCommon());
+
+                bool fromYoutubeYtt = ttElem.GetAttribute("profile", nsmgr.LookupNamespace("ttp")).Contains("sdp-us") &&
+                                      bodyElem.InnerText.Contains(YtscPaddingSpace);
+                if (fromYoutubeYtt)
+                    UndoYoutubeYttConversion();
+
+                RemoveIdenticalCopies();
+            }
+        }
+
+        private const string YtscPaddingSpace = "\x200B \x200B";
+
+        /// <summary>
+        /// The TTML that YouTube serves (fmt=ttml) for a .ytt made by YTSubConverter only keeps the color and the bold;
+        /// the opacity, position, size, shadows and box are lost, and the background is always black. The text the .ytt
+        /// kept hidden (black text with fo=0: letters that haven't appeared yet and the copies for Android) and the
+        /// padding (zwsp's with color #A0AAB4) would become visible, so they're hidden again and the black box is removed.
+        /// </summary>
+        private void UndoYoutubeYttConversion()
+        {
+            foreach (Line line in Lines)
+            {
+                foreach (Section section in line.Sections)
+                {
+                    section.Text = section.Text.Replace(YtscPaddingSpace, "").Replace("\x200B", "");
+
+                    Color fore = section.ForeColor;
+                    bool hidden = (fore.R == 0 && fore.G == 0 && fore.B == 0) || (fore.R == 0xA0 && fore.G == 0xAA && fore.B == 0xB4);
+                    if (hidden)
+                        section.ForeColor = Color.FromArgb(0, fore.R, fore.G, fore.B);
+
+                    if (section.BackColor.R == 0 && section.BackColor.G == 0 && section.BackColor.B == 0)
+                        section.BackColor = Color.FromArgb(0, 0, 0, 0);
+                }
+
+                if (line.Sections.Count > 1)
+                    line.Sections.RemoveAll(s => s.Text.Length == 0);
+            }
+        }
+
+        /// <summary>
+        /// YouTube's TTML has each line in several identical copies (one per shadow layer of the .ytt); they would only add opacity
+        /// </summary>
+        private void RemoveIdenticalCopies()
+        {
+            SectionFormatComparer comparer = new();
+            for (int i = Lines.Count - 1; i > 0; i--)
+            {
+                Line line = Lines[i];
+                Line prev = Lines[i - 1];
+                if (line.Start == prev.Start &&
+                    line.End == prev.End &&
+                    line.AnchorPoint == prev.AnchorPoint &&
+                    line.Position == prev.Position &&
+                    line.Sections.Count == prev.Sections.Count &&
+                    line.Sections.Zip(prev.Sections, (a, b) => a.Text == b.Text && a.StartOffset == b.StartOffset && comparer.Equals(a, b)).All(same => same))
+                {
+                    Lines.RemoveAt(i);
+                }
             }
         }
 

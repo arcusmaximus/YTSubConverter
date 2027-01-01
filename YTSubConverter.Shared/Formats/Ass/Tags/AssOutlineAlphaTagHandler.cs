@@ -19,12 +19,12 @@ namespace YTSubConverter.Shared.Formats.Ass.Tags
             if (context.Style.OutlineIsBox)
             {
                 context.Section.BackColor = ColorUtil.ChangeAlpha(context.Section.BackColor, alpha);
-                context.Section.Animations.RemoveAll(a => a is BackColorAnimation);
+                PinAnimations<BackColorAnimation>(context.Section, a => true, (c, a) => PinAlpha(c, alpha));
             }
             else
             {
                 context.Section.ShadowColors[ShadowType.Glow] = ColorUtil.ChangeAlpha(context.Section.ShadowColors[ShadowType.Glow], alpha);
-                context.Section.Animations.RemoveAll(a => a is ShadowColorAnimation);
+                PinAnimations<ShadowColorAnimation>(context.Section, a => a.ShadowType == ShadowType.Glow, (c, a) => PinAlpha(c, alpha));
             }
         }
     }

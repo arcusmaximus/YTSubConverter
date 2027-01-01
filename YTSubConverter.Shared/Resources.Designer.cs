@@ -70,6 +70,42 @@ namespace YTSubConverter.Shared {
         }
         
         /// <summary>
+        ///   Bold/italic/underline on phones (SAMI, experimental)
+        /// </summary>
+        public static string SamiTags {
+            get {
+                return ResourceManager.GetString("SamiTags", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   No shadow trail on fades (40%)
+        /// </summary>
+        public static string FadeShadow {
+            get {
+                return ResourceManager.GetString("FadeShadow", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   While a line fades, the outline goes to the text color and dark shadows follow the text opacity.
+        /// </summary>
+        public static string FadeShadowTooltip {
+            get {
+                return ResourceManager.GetString("FadeShadowTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Hides SAMI tags in the .ytt so the mobile app shows bold, italic and underline.
+        /// </summary>
+        public static string SamiTagsTooltip {
+            get {
+                return ResourceManager.GetString("SamiTagsTooltip", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Bevel に類似しているローカライズされた文字列を検索します。
         /// </summary>
         public static string Bevel {

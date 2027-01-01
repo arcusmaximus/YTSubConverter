@@ -11,6 +11,10 @@ namespace YTSubConverter.Tests
     {
         protected static string DllFolderPath => Path.GetDirectoryName(new Uri(Assembly.GetExecutingAssembly().CodeBase).AbsolutePath);
 
+        // Fixture files may be checked out with CRLF while the converter
+        // writes LF (or vice versa); compare content, not line endings.
+        protected static string NormalizeLineEndings(string text) => text.Replace("\r\n", "\n");
+
         [SetUp]
         public void Setup()
         {
